@@ -63,8 +63,23 @@ function rawResultText(block: ToolCallBlock): string {
   return parts.join('\n')
 }
 
-export function DetailsPanel({ useSession, useSessions, sessionId, useStore, renderSlot, closeDetails, t }: DetailsPanelProps) {
+export function DetailsPanel({
+  useSession,
+  useSessions,
+  sessionId,
+  useStore,
+  useProjection,
+  renderSlot,
+  closeDetails,
+  t,
+}: DetailsPanelProps) {
   const selection = useStore(s => s.selection)
+  // The browser seat is optional: avoid asking the generic test/fallback
+  // renderer for it when the Maxun projection capability is absent. This also
+  // keeps the shipped details panel unchanged for profiles without Maxun.
+  const readProjection = useProjection as unknown as ((key: string) => unknown) | undefined
+  const maxunProjection = (typeof readProjection === 'function' ? readProjection('maxun') : undefined) as
+    { browserSessionId?: string } | null | undefined
   // Session workspace root: an omitted or relative terminal cwd resolves
   // against it, which the pure presenter cannot see.
   const sessionCwd = useSessions(list => list.byId[sessionId]?.cwd)
@@ -91,6 +106,9 @@ export function DetailsPanel({ useSession, useSessions, sessionId, useStore, ren
         </button>
       </div>
       <div className={css.body}>
+        {maxunProjection?.browserSessionId !== undefined
+          ? renderSlot('conversation.details.browser', {}, { fallback: null })
+          : null}
         {selection === null || callId === undefined
           ? <div className={css.empty}>{t('details.empty')}</div>
           : material === null

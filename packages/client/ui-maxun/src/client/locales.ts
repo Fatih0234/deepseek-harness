@@ -1,0 +1,43 @@
+export const en = {
+  title: 'Maxun browser',
+  open: 'Open browser view',
+  close: 'Close browser view',
+  connecting: 'Connecting…',
+  active: 'Live',
+  reconnecting: 'Reconnecting…',
+  gone: 'Browser unavailable',
+  unauthorized: 'Browser authorization expired',
+  degraded: 'Browser view degraded',
+  screenshot: 'Use screenshot fallback',
+  screenshotLoading: 'Capturing screenshot…',
+  screenshotError: 'Screenshot unavailable',
+  takeControl: 'Take control',
+  controlConnecting: 'Taking control…',
+  returnControl: 'Return to agent',
+  controlError: 'Control handoff failed',
+  controlStale: 'Control lease is stale',
+  noBrowser: 'No Maxun browser is attached',
+} as const
+
+export const zh = {
+  title: 'Maxun 浏览器',
+  open: '打开浏览器视图',
+  close: '关闭浏览器视图',
+  connecting: '连接中…',
+  active: '实时',
+  reconnecting: '重新连接中…',
+  gone: '浏览器不可用',
+  unauthorized: '浏览器授权已过期',
+  degraded: '浏览器视图降级',
+  screenshot: '使用截图回退',
+  screenshotLoading: '正在截取屏幕…',
+  screenshotError: '截图不可用',
+  takeControl: '接管浏览器',
+  controlConnecting: '正在接管…',
+  returnControl: '返回给代理',
+  controlError: '控制交接失败',
+  controlStale: '控制租约已过期',
+  noBrowser: '没有附加 Maxun 浏览器',
+} as const
+
+export type MaxunKey = keyof typeof en

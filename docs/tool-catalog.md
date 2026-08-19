@@ -38,6 +38,7 @@ This table connects model-visible tool names to the plugin package and service s
 | `@deepseek-ai/dsh-tool-jobs` | `job_kill`, `job_list`, `job_output` | `ctx.tools`, `ctx.jobs`, `ctx.systemPrompt` | `tool/call`, `tool/result`, `user/message via agent.inject() for background completion notices` | - | The kind-agnostic background-job controller: background bash commands, PTY sends, and subagents are read, listed, and killed through the same three tools. Loading the plugin attaches the controller that arms producers' `ctx.jobs.start()`. |
 | `@deepseek-ai/dsh-tool-todo` | `todo_write` | `ctx.tools`, `owning Agent session` | `tool/call`, `todo/write`, `tool/result` | - | todo_write is session-owned state; UIs render the latest todo/write event as a checklist. `allowParallelInProgress` is required with no default, so the catalog states its choice: `true`, whose description invites several `in_progress` items. A deployment choosing `false` receives the same tool with a description asking for exactly one active task. |
 | `@deepseek-ai/dsh-tool-workflow` | `workflow` | `ctx.tools`, `ctx.workflowEngine`, `ctx.systemPrompt`, `a calling Agent (exec.agent parents the script children)` | `tool/call`, `tool/result` | - | - |
+| `@deepseek-ai/dsh-tool-maxun` | `maxun_acquire_browser_control`, `maxun_browser_control`, `maxun_claim_resource`, `maxun_compile_recorder_draft`, `maxun_create_browser_session`, `maxun_create_recorder_draft`, `maxun_get_browser_session`, `maxun_preview_recorder_draft`, `maxun_release_browser_control`, `maxun_release_browser_session`, `maxun_release_resource`, `maxun_return_browser_control`, `maxun_run_robot`, `maxun_select_list_candidate`, `maxun_update_draft_field`, `maxun_validate_recorder_draft` | `ctx.tools`, `ctx.systemPrompt`, `MAXUN_BASE_URL and MAXUN_API_KEY at execution time` | `tool/call`, `tool/result` | - | The host-side client keeps MAXUN_API_KEY in the Harness process environment and exposes semantic Recorder Draft inspection, steering, validation, compilation, and execution; Maxun owns browser state, selectors, persistence, and output extraction. |
 | `@deepseek-ai/dsh-tool-web` | `web_fetch`, `web_search` | `ctx.tools`, `ctx.web`, `ctx.systemPrompt` | `tool/call`, `tool/result` | - | web_search and web_fetch keep provider selection behind ctx.web so model-visible schemas stay stable across backend swaps. |
 
 <a id="deepseek-aidsh-tool-ask-user"></a>
@@ -1823,6 +1824,458 @@ Constraints: concurrency and total-agent caps apply; no filesystem, network, tim
 ```
 
 Source: [`packages/workflow/tool-workflow/src/index.ts`](../packages/workflow/tool-workflow/src/index.ts)
+
+<a id="deepseek-aidsh-tool-maxun"></a>
+
+## `@deepseek-ai/dsh-tool-maxun`
+
+### `maxun_acquire_browser_control`
+
+Acquire the server-side agent control lease for an owned Maxun browser. Control is epoch-bound; human takeover invalidates the old epoch. Returns only compact lease and observation metadata.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "browser_session_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "browser_session_id"
+  ]
+}
+```
+
+Source: [`packages/maxun/tool-maxun/src/index.ts`](../packages/maxun/tool-maxun/src/index.ts)
+
+### `maxun_browser_control`
+
+Run one epoch-bound, server-authorized agent browser command. Agent tools cannot submit free-form text; use human handoff for login, MFA, CAPTCHA, or sensitive input. Record mode is explicit and only records supported workflow edits.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "browser_session_id": {
+      "type": "string"
+    },
+    "control_epoch": {
+      "type": "integer"
+    },
+    "command_id": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "click",
+        "key",
+        "navigate",
+        "scroll",
+        "refresh",
+        "pause",
+        "resume",
+        "step",
+        "abort"
+      ]
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "assist",
+        "record"
+      ]
+    },
+    "x": {
+      "type": "number"
+    },
+    "y": {
+      "type": "number"
+    },
+    "key": {
+      "type": "string"
+    },
+    "url": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "browser_session_id",
+    "control_epoch",
+    "command_id",
+    "kind"
+  ]
+}
+```
+
+Source: [`packages/maxun/tool-maxun/src/index.ts`](../packages/maxun/tool-maxun/src/index.ts)
+
+### `maxun_claim_resource`
+
+Explicitly claim one opaque Maxun draft or browser session for the current durable Harness session. A conflicting session receives a structured error; claims are never implicit.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "resource_type": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "browser"
+      ]
+    },
+    "resource_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "resource_type",
+    "resource_id"
+  ]
+}
+```
+
+Source: [`packages/maxun/tool-maxun/src/index.ts`](../packages/maxun/tool-maxun/src/index.ts)
+
+### `maxun_compile_recorder_draft`
+
+Compile a validated semantic Recorder Draft deterministically into a persisted native Maxun scrapeList robot. Returns the opaque robot ID for maxun_run_robot.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "draft_id": {
+      "type": "string"
+    },
+    "robot_name": {
+      "type": "string",
+      "description": "Optional persisted robot name."
+    }
+  },
+  "required": [
+    "draft_id"
+  ]
+}
+```
+
+Source: [`packages/maxun/tool-maxun/src/index.ts`](../packages/maxun/tool-maxun/src/index.ts)
+
+### `maxun_create_browser_session`
+
+Reserve a reconnectable Maxun browser session for the current durable Harness session. Browser/page telemetry is never returned or persisted in the Harness session.
+
+```json
+{
+  "type": "object",
+  "properties": {}
+}
+```
+
+Source: [`packages/maxun/tool-maxun/src/index.ts`](../packages/maxun/tool-maxun/src/index.ts)
+
+### `maxun_create_recorder_draft`
+
+Discover semantic repeated-list and field candidates for a URL in a server-side Maxun Recorder Draft. Returns opaque IDs, samples, tags, attributes, and pagination metadata; never returns selectors.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "url": {
+      "type": "string",
+      "description": "Full URL of the list page."
+    },
+    "name": {
+      "type": "string",
+      "description": "Optional draft name."
+    },
+    "description": {
+      "type": "string",
+      "description": "Optional extraction intent used as draft context, not as a selector instruction."
+    }
+  },
+  "required": [
+    "url"
+  ]
+}
+```
+
+Source: [`packages/maxun/tool-maxun/src/index.ts`](../packages/maxun/tool-maxun/src/index.ts)
+
+### `maxun_get_browser_session`
+
+Check whether an owned Maxun browser session survived a Harness refresh. A missing session is reported as gone while durable draft/robot IDs remain correlated.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "browser_session_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "browser_session_id"
+  ]
+}
+```
+
+Source: [`packages/maxun/tool-maxun/src/index.ts`](../packages/maxun/tool-maxun/src/index.ts)
+
+### `maxun_preview_recorder_draft`
+
+Preview rows from the selected semantic draft, optionally following Maxun-detected pagination, with structured diagnostics.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "draft_id": {
+      "type": "string"
+    },
+    "follow_pagination": {
+      "type": "boolean",
+      "description": "Follow tested pagination; defaults to true."
+    },
+    "limit": {
+      "type": "integer",
+      "description": "Optional preview row limit."
+    }
+  },
+  "required": [
+    "draft_id"
+  ]
+}
+```
+
+Source: [`packages/maxun/tool-maxun/src/index.ts`](../packages/maxun/tool-maxun/src/index.ts)
+
+### `maxun_release_browser_control`
+
+Release the current agent or human control lease. Releasing advances the control epoch and cancels in-flight commands.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "browser_session_id": {
+      "type": "string"
+    },
+    "control_epoch": {
+      "type": "integer"
+    },
+    "actor": {
+      "type": "string",
+      "enum": [
+        "agent",
+        "human"
+      ]
+    }
+  },
+  "required": [
+    "browser_session_id",
+    "control_epoch",
+    "actor"
+  ]
+}
+```
+
+Source: [`packages/maxun/tool-maxun/src/index.ts`](../packages/maxun/tool-maxun/src/index.ts)
+
+### `maxun_release_browser_session`
+
+Explicitly release an owned Maxun browser session using its claim epoch.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "browser_session_id": {
+      "type": "string"
+    },
+    "epoch": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "browser_session_id",
+    "epoch"
+  ]
+}
+```
+
+Source: [`packages/maxun/tool-maxun/src/index.ts`](../packages/maxun/tool-maxun/src/index.ts)
+
+### `maxun_release_resource`
+
+Explicitly release a Maxun draft or browser claim owned by the current durable Harness session and epoch.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "resource_type": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "browser"
+      ]
+    },
+    "resource_id": {
+      "type": "string"
+    },
+    "epoch": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "resource_type",
+    "resource_id",
+    "epoch"
+  ]
+}
+```
+
+Source: [`packages/maxun/tool-maxun/src/index.ts`](../packages/maxun/tool-maxun/src/index.ts)
+
+### `maxun_return_browser_control`
+
+Return control to the agent after human assistance. Advances the control epoch and returns a fresh compact URL/status observation; stale validation state must be reacquired.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "browser_session_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "browser_session_id"
+  ]
+}
+```
+
+Source: [`packages/maxun/tool-maxun/src/index.ts`](../packages/maxun/tool-maxun/src/index.ts)
+
+### `maxun_run_robot`
+
+Run a persisted Maxun robot through Maxun normal runtime and return compact extracted list rows.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "robot_id": {
+      "type": "string",
+      "description": "Opaque robot_id returned by maxun_compile_recorder_draft."
+    }
+  },
+  "required": [
+    "robot_id"
+  ]
+}
+```
+
+Source: [`packages/maxun/tool-maxun/src/index.ts`](../packages/maxun/tool-maxun/src/index.ts)
+
+### `maxun_select_list_candidate`
+
+Select one opaque repeated-list candidate for a Maxun Recorder Draft and optionally set the requested row limit.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "draft_id": {
+      "type": "string"
+    },
+    "list_candidate_id": {
+      "type": "string"
+    },
+    "limit": {
+      "type": "integer",
+      "description": "Optional positive row limit."
+    }
+  },
+  "required": [
+    "draft_id",
+    "list_candidate_id"
+  ]
+}
+```
+
+Source: [`packages/maxun/tool-maxun/src/index.ts`](../packages/maxun/tool-maxun/src/index.ts)
+
+### `maxun_update_draft_field`
+
+Semantically include, exclude, or rename a field candidate by opaque field ID. The model never supplies a selector.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "draft_id": {
+      "type": "string"
+    },
+    "field_id": {
+      "type": "string"
+    },
+    "action": {
+      "type": "string",
+      "enum": [
+        "include",
+        "exclude",
+        "rename"
+      ]
+    },
+    "name": {
+      "type": "string",
+      "description": "Required only for rename."
+    }
+  },
+  "required": [
+    "draft_id",
+    "field_id",
+    "action"
+  ]
+}
+```
+
+Source: [`packages/maxun/tool-maxun/src/index.ts`](../packages/maxun/tool-maxun/src/index.ts)
+
+### `maxun_validate_recorder_draft`
+
+Validate selected semantic fields and pagination on the current page or across multiple pages. Returns coverage and diagnostics.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "draft_id": {
+      "type": "string"
+    },
+    "scope": {
+      "type": "string",
+      "description": "Validation scope; defaults to current-page.",
+      "enum": [
+        "current-page",
+        "multi-page"
+      ]
+    }
+  },
+  "required": [
+    "draft_id"
+  ]
+}
+```
+
+Source: [`packages/maxun/tool-maxun/src/index.ts`](../packages/maxun/tool-maxun/src/index.ts)
+
+The host-side client keeps MAXUN_API_KEY in the Harness process environment and exposes semantic Recorder Draft inspection, steering, validation, compilation, and execution; Maxun owns browser state, selectors, persistence, and output extraction.
 
 <a id="deepseek-aidsh-tool-web"></a>
 

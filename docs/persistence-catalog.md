@@ -494,6 +494,19 @@ Source: [`packages/llm/llm-retry/src/types.ts:9`](../packages/llm/llm-retry/src/
 
 Source: [`packages/llm/llm-retry/src/types.ts:11`](../packages/llm/llm-retry/src/types.ts)
 
+### `maxun/*`
+
+<a id="maxuncorrelation--log-only"></a>
+
+#### `maxun/correlation` — log-only
+
+```ts persistence-catalog
+/** Complete compact Maxun correlation state; never browser/page telemetry. */
+'maxun/correlation': MaxunCorrelationEvent
+```
+
+Source: [`packages/maxun/tool-maxun/src/correlation.ts:71`](../packages/maxun/tool-maxun/src/correlation.ts)
+
 ### `permission/*`
 
 <a id="permissionpreset--log-only"></a>

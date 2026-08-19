@@ -177,6 +177,12 @@ function clientConfig(id: string, entry: string): UserConfig {
     outDir: 'lib',
     format: 'cjs',
     platform: 'browser',
+    // Prefer browser exports for dual-runtime dependencies such as
+    // engine.io-client; otherwise the Node WebSocket transport pulls
+    // node:process/node:net into the loader-managed browser bundle.
+    resolve: {
+      conditionNames: ['browser', 'import', 'default'],
+    },
     // Types ship from lib/types (tsc); dts here would wrap the banner/footer into .d.cts and break parsing.
     dts: false,
     // Plugin code is fetched outside Vite's module graph, so its own bundle

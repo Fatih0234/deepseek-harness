@@ -60,6 +60,7 @@ import * as ToolTasks from '@deepseek-ai/dsh-tool-jobs'
 import * as ToolTodo from '@deepseek-ai/dsh-tool-todo'
 import * as ToolSubagent from '@deepseek-ai/dsh-tool-subagent'
 import * as ToolWeb from '@deepseek-ai/dsh-tool-web'
+import * as ToolMaxun from '../packages/maxun/tool-maxun/src/index.ts'
 import VmWorkflowEngine from '@deepseek-ai/dsh-workflow-worker-thread'
 import * as ToolRalph from '@deepseek-ai/dsh-tool-ralph'
 import * as ToolWorkflow from '@deepseek-ai/dsh-tool-workflow'
@@ -533,6 +534,18 @@ const TOOL_PACKAGES: ToolPackage[] = [
       await ctx.plugin(VmWorkflowEngine, { provider: 'mock' })
       await ctx.plugin(ToolWorkflow)
     },
+  },
+  {
+    pkg: '@deepseek-ai/dsh-tool-maxun',
+    dir: 'tool-maxun',
+    source: 'packages/maxun/tool-maxun/src/index.ts',
+    requires: ['ctx.tools', 'ctx.systemPrompt', 'MAXUN_BASE_URL and MAXUN_API_KEY at execution time'],
+    writes: ['tool/call', 'tool/result'],
+    async mount(ctx) {
+      await ctx.plugin(ToolMaxun, { baseUrl: 'http://maxun.invalid/api' })
+    },
+    note:
+      'The host-side client keeps MAXUN_API_KEY in the Harness process environment and exposes semantic Recorder Draft inspection, steering, validation, compilation, and execution; Maxun owns browser state, selectors, persistence, and output extraction.',
   },
   {
     pkg: '@deepseek-ai/dsh-tool-web',
