@@ -18,7 +18,7 @@ import type {
   MaxunErrorSummary,
   MaxunValidationSummary,
 } from './correlation.ts'
-import { foldMaxunCorrelation, maxunCorrelationProjection, MAXUN_CORRELATION_VERSION } from './correlation.ts'
+import { foldMaxunCorrelation, maxunCorrelationProjection, MAXUN_CORRELATION_VERSION, sanitizeCorrelationUrl } from './correlation.ts'
 import type {} from '@deepseek-ai/dsh-session-projection'
 
 export type * from './correlation.ts'
@@ -27,6 +27,7 @@ export {
   foldMaxunCorrelation,
   MAXUN_CORRELATION_VERSION,
   maxunCorrelationProjection,
+  sanitizeCorrelationUrl,
 } from './correlation.ts'
 
 export const name = 'tool-maxun'
@@ -120,6 +121,8 @@ export type MaxunBrowserControlCapability = {
   ownerSessionId: string
   actor: MaxunControlActor
   controlEpoch: number
+  observationEpoch: number
+  observationReady: boolean
 }
 
 export type MaxunControlResult = {
@@ -229,6 +232,8 @@ const CONTROL_LEASE_SCHEMA = {
     expires_at: { type: 'string', required: true },
     current_url: { oneOf: [{ type: 'string' }, { type: 'null' }], required: true },
     browser_status: { type: 'string', required: true },
+    observation_epoch: { type: 'integer', required: true },
+    observation_ready: { type: 'boolean', required: true },
   },
 } as const
 
@@ -361,6 +366,17 @@ export class MaxunClient {
     return this.post(`/sdk/browser-sessions/${encodeURIComponent(args.browserSessionId)}/control/acquire`, {
       ownerSessionId: args.ownerSessionId,
       actor: args.actor,
+    }, signal)
+  }
+
+  public acknowledgeBrowserObservation(
+    args: { browserSessionId: string; ownerSessionId: string; controlEpoch: number },
+    signal: AbortSignal,
+  ) {
+    return this.post(`/sdk/browser-sessions/${encodeURIComponent(args.browserSessionId)}/control/observation/ack`, {
+      ownerSessionId: args.ownerSessionId,
+      actor: 'agent',
+      controlEpoch: args.controlEpoch,
     }, signal)
   }
 
@@ -625,7 +641,7 @@ function browserData(body: JsonRecord): BrowserSession {
 
 type MaxunToolExec = { signal: AbortSignal; agent?: { session?: Session } }
 type CorrelationPatch = Partial<Pick<MaxunCorrelation,
-  'browserSessionId' | 'browserStatus' | 'draftId' | 'robotId' | 'runId' | 'url' | 'status' | 'lastValidation' | 'ownerEpoch' | 'controlActor' | 'controlEpoch' | 'observationEpoch' | 'lastObservationAt' | 'serviceInstanceId'>>
+  'browserSessionId' | 'browserStatus' | 'draftId' | 'robotId' | 'runId' | 'url' | 'status' | 'lastValidation' | 'ownerEpoch' | 'controlActor' | 'controlEpoch' | 'observationEpoch' | 'observationReady' | 'lastObservationAt' | 'serviceInstanceId'>>
   & { lastError?: MaxunErrorSummary | null }
 
 function correlationError(error: unknown): MaxunErrorSummary {
@@ -642,13 +658,15 @@ function appendCorrelation(exec: MaxunToolExec, client: MaxunClient, patch: Corr
   const session = exec.agent?.session
   if (session === undefined) return undefined
   const previous = foldMaxunCorrelation(session.events)
-  const { lastError, ...patchWithoutError } = patch
+  const { lastError, url, ...patchWithoutError } = patch
   const previousWithoutError = previous === null
     ? {}
     : (({ lastError: _ignored, ...rest }) => rest)(previous)
+  const sanitizedUrl = url === undefined ? undefined : sanitizeCorrelationUrl(url)
   const base: Partial<MaxunCorrelation> = {
     ...(lastError === null ? previousWithoutError : previous ?? {}),
     ...patchWithoutError,
+    ...(sanitizedUrl === undefined ? {} : { url: sanitizedUrl }),
   }
   const next: MaxunCorrelation = {
     ...base,
@@ -720,6 +738,8 @@ type ControlLeaseOutput = {
   expires_at: string
   current_url: string | null
   browser_status: 'active' | 'gone'
+  observation_epoch: number
+  observation_ready: boolean
 }
 
 type ControlResultOutput = {
@@ -766,6 +786,8 @@ function controlLeaseOutput(body: JsonRecord, browserSessionId: string, ownerSes
     expires_at: String(data.expiresAt ?? ''),
     current_url: typeof data.currentUrl === 'string' ? data.currentUrl : null,
     browser_status: data.browserStatus === 'gone' ? 'gone' : 'active',
+    observation_epoch: Number(data.observationEpoch ?? data.controlEpoch ?? 0),
+    observation_ready: data.observationReady !== false,
   }
 }
 
@@ -834,14 +856,17 @@ export class MaxunBrowserService extends TypertRemoteService {
     }, new AbortController().signal)
     const data = bodyData(body)
     const controlEpoch = Number(data.controlEpoch ?? 0)
+    const observationEpoch = Number(data.observationEpoch ?? controlEpoch)
+    const observationReady = data.observationReady !== false
     const currentUrl = typeof data.currentUrl === 'string' ? data.currentUrl : undefined
     appendCorrelation({ agent, signal: new AbortController().signal }, this.client, {
       browserSessionId: request.browserSessionId,
       browserStatus: data.browserStatus === 'gone' ? 'gone' : 'active',
       controlActor: request.actor,
       controlEpoch,
-      observationEpoch: controlEpoch,
-      lastObservationAt: Date.now(),
+      observationEpoch,
+      observationReady,
+      ...(observationReady ? { lastObservationAt: Date.now() } : {}),
       lastValidation: null,
       ...(currentUrl === undefined ? {} : { url: currentUrl }),
     })
@@ -854,15 +879,24 @@ export class MaxunBrowserService extends TypertRemoteService {
       ownerSessionId: String(data.ownerSessionId ?? agent.session.id),
       actor: data.actor === 'human' ? 'human' : 'agent',
       controlEpoch,
+      observationEpoch,
+      observationReady,
     }
   }
 
-  /** Return control to the agent and expose only a compact fresh observation. */
+  /** Return control to the agent and expose a pending observation barrier. */
   @Remote('returnControl')
   public async remoteReturnControl(
     agent: Agent,
     request: { browserSessionId: string },
-  ): Promise<{ controlEpoch: number; actor: 'agent'; currentUrl: string | null; browserStatus: 'active' | 'gone'; observedAt: number }> {
+  ): Promise<{
+    controlEpoch: number
+    actor: 'agent'
+    currentUrl: string | null
+    browserStatus: 'active' | 'gone'
+    observationReady: boolean
+    observedAt: number
+  }> {
     const body = await this.client.getBrowserControlCapability({
       browserSessionId: request.browserSessionId,
       ownerSessionId: String(agent.session.id),
@@ -870,14 +904,17 @@ export class MaxunBrowserService extends TypertRemoteService {
     }, new AbortController().signal)
     const data = bodyData(body)
     const controlEpoch = Number(data.controlEpoch ?? 0)
+    const observationEpoch = Number(data.observationEpoch ?? controlEpoch)
+    const observationReady = data.observationReady === true
     const currentUrl = typeof data.currentUrl === 'string' ? data.currentUrl : null
     appendCorrelation({ agent, signal: new AbortController().signal }, this.client, {
       browserSessionId: request.browserSessionId,
       browserStatus: data.browserStatus === 'gone' ? 'gone' : 'active',
       controlActor: 'agent',
       controlEpoch,
-      observationEpoch: controlEpoch,
-      lastObservationAt: Date.now(),
+      observationEpoch,
+      observationReady,
+      ...(observationReady ? { lastObservationAt: Date.now() } : {}),
       lastValidation: null,
       ...(currentUrl === null ? {} : { url: currentUrl }),
       status: 'draft-ready',
@@ -887,8 +924,35 @@ export class MaxunBrowserService extends TypertRemoteService {
       actor: 'agent',
       currentUrl,
       browserStatus: data.browserStatus === 'gone' ? 'gone' : 'active',
+      observationReady,
       observedAt: Date.now(),
     }
+  }
+
+  /** Acknowledge the post-handoff full rrweb snapshot before agent commands. */
+  @Remote('ackObservation')
+  public async remoteAcknowledgeObservation(
+    agent: Agent,
+    request: { browserSessionId: string; controlEpoch: number },
+  ): Promise<{ controlEpoch: number; observationReady: boolean; observedAt: number }> {
+    const body = await this.client.acknowledgeBrowserObservation({
+      browserSessionId: request.browserSessionId,
+      ownerSessionId: String(agent.session.id),
+      controlEpoch: request.controlEpoch,
+    }, new AbortController().signal)
+    const data = bodyData(body)
+    const nextControlEpoch = Number(data.controlEpoch ?? request.controlEpoch)
+    appendCorrelation({ agent, signal: new AbortController().signal }, this.client, {
+      browserSessionId: request.browserSessionId,
+      browserStatus: data.browserStatus === 'gone' ? 'gone' : 'active',
+      controlActor: 'agent',
+      controlEpoch: nextControlEpoch,
+      observationEpoch: Number(data.observationEpoch ?? nextControlEpoch),
+      observationReady: true,
+      lastObservationAt: Date.now(),
+      lastValidation: null,
+    })
+    return { controlEpoch: nextControlEpoch, observationReady: true, observedAt: Date.now() }
   }
 
   /** Capture one ephemeral current-browser fallback screenshot for the UI. */
@@ -1101,8 +1165,9 @@ export function apply(ctx: Context, config: Config): void {
             browserStatus: lease.browser_status,
             controlActor: lease.actor,
             controlEpoch: lease.control_epoch,
-            observationEpoch: lease.control_epoch,
-            lastObservationAt: Date.now(),
+            observationEpoch: lease.observation_epoch,
+            observationReady: lease.observation_ready,
+            ...(lease.observation_ready ? { lastObservationAt: Date.now() } : {}),
             lastValidation: null,
             status: 'draft-ready' as const,
           }
@@ -1116,7 +1181,7 @@ export function apply(ctx: Context, config: Config): void {
 
   ctx.tools.register(defineTool({
     name: 'maxun_return_browser_control',
-    description: 'Return control to the agent after human assistance. Advances the control epoch and returns a fresh compact URL/status observation; stale validation state must be reacquired.',
+    description: 'Return control to the agent after human assistance. Advances the control epoch and starts a server-enforced fresh-observation barrier; agent commands remain blocked until the read-only stream acknowledges a new full snapshot.',
     parameters: { browser_session_id: { type: 'string', required: true } },
     timeoutMs,
     output: { schema: CONTROL_LEASE_SCHEMA, render: renderJson },
@@ -1134,8 +1199,9 @@ export function apply(ctx: Context, config: Config): void {
             browserStatus: lease.browser_status,
             controlActor: lease.actor,
             controlEpoch: lease.control_epoch,
-            observationEpoch: lease.control_epoch,
-            lastObservationAt: Date.now(),
+            observationEpoch: lease.observation_epoch,
+            observationReady: lease.observation_ready,
+            ...(lease.observation_ready ? { lastObservationAt: Date.now() } : {}),
             lastValidation: null,
             status: 'draft-ready' as const,
           }

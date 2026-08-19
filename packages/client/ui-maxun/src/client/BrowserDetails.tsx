@@ -14,7 +14,18 @@ import css from './BrowserDetails.module.css'
 export type BrowserDetailsActions = {
   issueStreamCapability: (browserSessionId: string, epoch: number) => Promise<MaxunBrowserStreamCapability>
   issueControlCapability: (browserSessionId: string) => Promise<MaxunBrowserControlCapability>
-  returnControl: (browserSessionId: string) => Promise<{ controlEpoch: number; actor: 'agent'; currentUrl: string | null; browserStatus: 'active' | 'gone'; observedAt: number }>
+  returnControl: (browserSessionId: string) => Promise<{
+    controlEpoch: number
+    actor: 'agent'
+    currentUrl: string | null
+    browserStatus: 'active' | 'gone'
+    observationReady: boolean
+    observedAt: number
+  }>
+  acknowledgeObservation: (
+    browserSessionId: string,
+    controlEpoch: number,
+  ) => Promise<{ controlEpoch: number; observationReady: boolean; observedAt: number }>
   captureScreenshot: (browserSessionId: string, epoch: number) => Promise<BrowserScreenshot>
   closeDetails: () => void
 }
@@ -45,6 +56,7 @@ export function BrowserDetails({
   issueStreamCapability,
   issueControlCapability,
   returnControl,
+  acknowledgeObservation,
   captureScreenshot,
   closeDetails,
   t,
@@ -67,6 +79,7 @@ export function BrowserDetails({
   const controlCapabilityRef = useRef<MaxunBrowserControlCapability | null>(null)
   const removeFrameListenersRef = useRef<(() => void) | null>(null)
   const heartbeatTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const controlEpochRef = useRef(projection?.controlEpoch ?? 0)
 
   const clearFrameListeners = () => {
     removeFrameListenersRef.current?.()
@@ -165,7 +178,8 @@ export function BrowserDetails({
     setControlState('transitioning')
     setError(null)
     try {
-      await returnControl(browserSessionId)
+      const result = await returnControl(browserSessionId)
+      controlEpochRef.current = result.controlEpoch
       closeControlSocket(false)
       socketRef.current?.emit('request-refresh')
     } catch (cause) {
@@ -181,6 +195,10 @@ export function BrowserDetails({
   useEffect(() => {
     setUrl(projection?.url ?? '')
   }, [projection?.url])
+
+  useEffect(() => {
+    if (projection?.controlEpoch !== undefined) controlEpochRef.current = projection.controlEpoch
+  }, [projection?.controlEpoch])
 
   useEffect(() => {
     if (!browserSessionId || epoch < 1) {
@@ -219,6 +237,10 @@ export function BrowserDetails({
           replayerRef.current = replayer
           setHasReplayer(true)
           setState('active')
+          const controlEpoch = controlEpochRef.current
+          if (controlEpoch > 0) {
+            void acknowledgeObservation(browserSessionId, controlEpoch).catch(() => undefined)
+          }
           setTimeout(attachHumanFrameListeners, 0)
         } catch (cause) {
           setState('degraded')
@@ -285,7 +307,7 @@ export function BrowserDetails({
       setHasReplayer(false)
       resetReplayer()
     }
-  }, [browserSessionId, epoch, issueStreamCapability])
+  }, [acknowledgeObservation, browserSessionId, epoch, issueStreamCapability])
 
   const takeScreenshot = async () => {
     if (!browserSessionId || epoch < 1 || screenshotBusy) return

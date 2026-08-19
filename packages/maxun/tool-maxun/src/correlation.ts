@@ -46,6 +46,7 @@ export interface MaxunCorrelation {
   readonly controlActor?: 'agent' | 'human'
   readonly controlEpoch?: number
   readonly observationEpoch?: number
+  readonly observationReady?: boolean
   readonly lastObservationAt?: number
   readonly browserSessionId?: string
   readonly browserStatus: MaxunBrowserStatus
@@ -99,6 +100,7 @@ export const maxunCorrelationSchema: ZodType<MaxunCorrelation> = zod.object({
   controlActor: zod.union([zod.literal('agent'), zod.literal('human')]).optional(),
   controlEpoch: zod.number().int().positive().optional(),
   observationEpoch: zod.number().int().positive().optional(),
+  observationReady: zod.boolean().optional(),
   lastObservationAt: zod.number().int().nonnegative().optional(),
   browserSessionId: zod.string().min(1).optional(),
   browserStatus: zod.union([
@@ -152,6 +154,20 @@ export const maxunCorrelationProjection: ProjectionDefinition<'maxun', MaxunCorr
 }
 
 /** Fold a detached session event list without requiring a live Harness session. */
+export function sanitizeCorrelationUrl(value: string | null | undefined): string | undefined {
+  if (typeof value !== 'string' || !value) return undefined
+  try {
+    const url = new URL(value)
+    url.username = ''
+    url.password = ''
+    url.search = ''
+    url.hash = ''
+    return url.toString()
+  } catch {
+    return undefined
+  }
+}
+
 export function foldMaxunCorrelation(events: readonly SessionEvent[]): MaxunCorrelation | null {
   let state: MaxunCorrelation | null = null
   for (const event of events) state = applyMaxunCorrelationProjection(state, event)

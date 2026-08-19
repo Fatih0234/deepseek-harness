@@ -2143,7 +2143,7 @@ Source: [`packages/maxun/tool-maxun/src/index.ts`](../packages/maxun/tool-maxun/
 
 ### `maxun_return_browser_control`
 
-Return control to the agent after human assistance. Advances the control epoch and returns a fresh compact URL/status observation; stale validation state must be reacquired.
+Return control to the agent after human assistance. Advances the control epoch and starts a server-enforced fresh-observation barrier; agent commands remain blocked until the read-only stream acknowledges a new full snapshot.
 
 ```json
 {

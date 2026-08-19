@@ -44,6 +44,9 @@ export function apply(ctx: ClientContext): void {
         await ctx.remote.maxunBrowser.controlCapability(sessionId, { browserSessionId, actor: 'human' }),
       ),
       returnControl: async browserSessionId => unwrap(await ctx.remote.maxunBrowser.returnControl(sessionId, { browserSessionId })),
+      acknowledgeObservation: async (browserSessionId, controlEpoch) => unwrap(
+        await ctx.remote.maxunBrowser.ackObservation(sessionId, { browserSessionId, controlEpoch }),
+      ),
       captureScreenshot: async (browserSessionId, epoch) => unwrap(
         await ctx.remote.maxunBrowser.screenshot(sessionId, { browserSessionId, epoch }),
       ),

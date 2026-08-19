@@ -4,6 +4,7 @@ import {
   applyMaxunCorrelationProjection,
   foldMaxunCorrelation,
   MAXUN_CORRELATION_VERSION,
+  sanitizeCorrelationUrl,
 } from '@deepseek-ai/dsh-tool-maxun'
 import type { MaxunCorrelation } from '@deepseek-ai/dsh-tool-maxun'
 
@@ -20,6 +21,10 @@ const state: MaxunCorrelation = {
 }
 
 describe('Maxun durable correlation', () => {
+  it('strips URL credentials, queries, and fragments before durable correlation', () => {
+    expect(sanitizeCorrelationUrl('https://user:pass@fixture.test/callback?code=secret#token')).toBe('https://fixture.test/callback')
+  })
+
   it('stores a compact log-only snapshot and folds it after cold reconstruction', () => {
     const session = Session.create(SessionId('session-1'))
     session.append('maxun/correlation', { version: MAXUN_CORRELATION_VERSION, state })
