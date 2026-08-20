@@ -1,0 +1,19 @@
+{
+  "extends": "../../../tsconfig.base.client.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types"
+  },
+  "include": ["src"],
+  "references": [
+    { "path": "../../../vendor/cordis" },
+    { "path": "../../api/remotes/tsconfig.client.json" },
+    { "path": "../../client/runtime" },
+    { "path": "../../client/ui-conversation" },
+    { "path": "../../client/ui-layout" },
+    { "path": "../../client/locale" },
+    { "path": "../../typert/protocol" },
+    { "path": "../../maxun/tool-maxun" },
+    { "path": "../../runtime-diagnostics/invariants" }
+  ]
+}

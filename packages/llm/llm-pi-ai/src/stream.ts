@@ -40,6 +40,9 @@ function classifyPiAiError(message: string): string {
   if (/\b(?:401|403)\b/.test(message)) return 'AUTH'
   if (isQuotaExceededError(message)) return QUOTA_EXCEEDED_CODE
   if (/\b429\b|rate.?limit/i.test(message)) return 'RATE_LIMIT'
+  // A rejected request body (gateway or provider size cap): resending the
+  // same request cannot succeed, so it is invalid, not transient.
+  if (/\b413\b|failed to buffer the request body:\s*length limit exceeded|payload too large|request body too large/i.test(message)) return 'INVALID_REQUEST'
   if (/\b400\b|invalid.?request/i.test(message)) return 'INVALID_REQUEST'
   if (/\b5\d\d\b/.test(message)) return 'SERVER'
   if (/\btime(?:d)?\s*out\b|timeout/i.test(message)) return 'TIMEOUT'
@@ -109,6 +112,12 @@ export function mapStopReason(message: AssistantMessage, contextWindow?: number)
       const text = message.errorMessage ?? 'pi-ai stream error'
       return { kind: 'error', failure: { message: text, code: classifyPiAiError(text) } }
     }
+    default: {
+      // Exhaustiveness: pi-ai's AssistantMessageEvent stopReason is a closed union;
+      // a new variant should be handled above, otherwise treat as error.
+      const text = (message as { errorMessage?: string }).errorMessage ?? `Unhandled pi-ai stopReason: ${String((message as { stopReason: unknown }).stopReason)}`
+      return { kind: 'error', failure: { message: text, code: classifyPiAiError(text) } }
+    }
   }
 }
 
@@ -124,7 +133,7 @@ export function mapStopReason(message: AssistantMessage, contextWindow?: number)
 export async function* toStreamChunks(
   events: AsyncIterable<AssistantMessageEvent>,
   contextWindow?: number,
-): AsyncGenerator<StreamChunk> {
+): AsyncGenerator<StreamChunk, void, unknown> {
   // pi-ai contentIndex ↔ our block index map 1:1 (both count blocks from 0
   // in stream order), but we track ids per index for tool calls.
   const toolIds = new Map<number, { id: string; name: string }>()
@@ -205,4 +214,6 @@ export async function* toStreamChunks(
     }
   }
   throw new LlmError('pi-ai event stream ended without done/error', 'STREAM_CLOSED')
+  // TypeScript 6.0 exhaustiveness: never reached, but satisfies AsyncGenerator return
+  return undefined as never
 }
