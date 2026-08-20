@@ -203,9 +203,9 @@ async function toPiContextWithImages(
       continue
     }
     // user role: text + tool results (each result becomes its own message).
-    const regular = message.content.filter(block => block.type !== 'tool-result')
+    const regular = message.content.filter((block: ContentBlock) => block.type !== 'tool-result')
     const content = await userContent(regular, attachments)
-    const results = message.content.filter((block): block is Extract<ContentBlock, { type: 'tool-result' }> => (
+    const results = message.content.filter((block: ContentBlock): block is Extract<ContentBlock, { type: 'tool-result' }> => (
       block.type === 'tool-result'
     ))
     if (content.length > 0 || results.length === 0) {
