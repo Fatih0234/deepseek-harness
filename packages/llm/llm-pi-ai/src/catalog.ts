@@ -205,7 +205,25 @@ export function catalogProviderTakesApiKey(provider: string): boolean {
 export function catalogModels(provider: string): Map<string, Model<Api>> {
   if (!catalogProviders().has(provider)) return new Map()
   const models = getBuiltinModels(provider as BuiltinProvider) as Model<Api>[]
-  return new Map(models.map(model => [model.id, model]))
+  const map = new Map(models.map(model => [model.id, model]))
+  // Fallback for opencode-go contributor model not yet in pi-ai catalog (added via patch in 0.84.2)
+  if (provider === 'opencode-go' && !map.has('muse-spark-1.2-contributor')) {
+    map.set('muse-spark-1.2-contributor', {
+      id: 'muse-spark-1.2-contributor',
+      name: 'Muse Spark 1.2 Contributor',
+      api: 'openai-completions',
+      provider: 'opencode-go',
+      baseUrl: 'https://opencode.ai/zen/go/v1',
+      reasoning: true,
+      input: ['text', 'image'],
+      cost: { input: 0.5, output: 1.5, cacheRead: 0.05, cacheWrite: 0.625 },
+      contextWindow: 1000000,
+      maxTokens: 131072,
+      compat: { supportsStore: false, supportsDeveloperRole: false, maxTokensField: 'max_tokens' },
+      thinkingLevelMap: { off: null, minimal: null, low: null, medium: null, high: 'high', xhigh: null, max: 'max' },
+    } as unknown as Model<Api>)
+  }
+  return map
 }
 
 /**

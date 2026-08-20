@@ -9,6 +9,9 @@ overrides:
   '@deepseek-ai/schemastery': link:vendor/schemastery
 
 patchedDependencies:
+  '@earendil-works/pi-ai@0.84.2':
+    hash: d95e2e8a5064a04813213fc2ac497039eb5eca86cfbf8c8845d727c095bdf9d5
+    path: patches/@earendil-works__pi-ai@0.84.2.patch
   node-pty@1.2.0-beta.15:
     hash: b40ae545608897914bd25fb009c97eeac478c34e8a910298ddcb01b746534bb0
     path: patches/node-pty@1.2.0-beta.15.patch
@@ -5574,7 +5577,7 @@ importers:
         version: link:../../../vendor/schemastery
       '@earendil-works/pi-ai':
         specifier: ^0.84.2
-        version: 0.84.2(@modelcontextprotocol/sdk@1.29.0(zod@4.4.3))(ws@8.21.0)(zod@4.4.3)
+        version: 0.84.2(patch_hash=d95e2e8a5064a04813213fc2ac497039eb5eca86cfbf8c8845d727c095bdf9d5)(@modelcontextprotocol/sdk@1.29.0(zod@4.4.3))(ws@8.21.0)(zod@4.4.3)
     devDependencies:
       '@deepseek-ai/cordis':
         specifier: workspace:^
@@ -15366,7 +15369,7 @@ snapshots:
     transitivePeerDependencies:
       - '@algolia/client-search'
 
-  '@earendil-works/pi-ai@0.84.2(@modelcontextprotocol/sdk@1.29.0(zod@4.4.3))(ws@8.21.0)(zod@4.4.3)':
+  '@earendil-works/pi-ai@0.84.2(patch_hash=d95e2e8a5064a04813213fc2ac497039eb5eca86cfbf8c8845d727c095bdf9d5)(@modelcontextprotocol/sdk@1.29.0(zod@4.4.3))(ws@8.21.0)(zod@4.4.3)':
     dependencies:
       '@anthropic-ai/sdk': 0.91.1(zod@4.4.3)
       '@aws-sdk/client-bedrock-runtime': 3.1048.0
